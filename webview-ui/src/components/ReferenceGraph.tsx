@@ -1,0 +1,144 @@
+import { useEffect, useState, useMemo } from 'react';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  Controls,
+  Background,
+  BackgroundVariant,
+  useNodesState,
+  useEdgesState,
+  useReactFlow,
+  type Node,
+  type Edge,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+
+import { ReferenceNode } from './ReferenceNode';
+import { useElkLayout } from '../hooks/useElkLayout';
+import type { GraphData, GraphNode } from '../types/messages';
+
+type ReferenceNodeType = Node<GraphNode, 'reference'>;
+
+const nodeTypes = {
+  reference: ReferenceNode,
+};
+
+interface ReferenceGraphProps {
+  data: GraphData | null;
+  matchingNodeIds?: string[];
+  focusedNodeId?: string | null;
+}
+
+function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: ReferenceGraphProps) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<ReferenceNodeType>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [isLayouting, setIsLayouting] = useState(false);
+  const { calculateLayout } = useElkLayout();
+  const { setCenter, getNode } = useReactFlow();
+
+  useEffect(() => {
+    if (!data || data.nodes.length === 0) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function layout() {
+      setIsLayouting(true);
+      try {
+        const { nodes: layoutedNodes, edges: layoutedEdges } = await calculateLayout(
+          data!.nodes,
+          data!.edges
+        );
+        if (!cancelled) {
+          setNodes(layoutedNodes);
+          setEdges(layoutedEdges);
+        }
+      } catch (err) {
+        console.error('Layout failed:', err);
+      } finally {
+        if (!cancelled) {
+          setIsLayouting(false);
+        }
+      }
+    }
+
+    layout();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [data, calculateLayout, setNodes, setEdges]);
+
+  const styledNodes = useMemo(() => {
+    const matchingSet = new Set(matchingNodeIds);
+    return nodes.map((node) => ({
+      ...node,
+      className: [
+        matchingSet.has(node.id) ? 'search-match' : '',
+        focusedNodeId === node.id ? 'search-focused' : '',
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined,
+    }));
+  }, [nodes, matchingNodeIds, focusedNodeId]);
+
+  useEffect(() => {
+    if (focusedNodeId) {
+      const node = getNode(focusedNodeId);
+      if (node) {
+        const x = node.position.x + (node.measured?.width ?? 300) / 2;
+        const y = node.position.y + (node.measured?.height ?? 180) / 2;
+        setCenter(x, y, { zoom: 1, duration: 300 });
+      }
+    }
+  }, [focusedNodeId, getNode, setCenter]);
+
+  if (!data || data.nodes.length === 0) {
+    return (
+      <div className="empty-state">
+        <span>No reference data</span>
+        <span style={{ fontSize: '12px' }}>
+          Use "Show Reference Graph" command on a symbol
+        </span>
+      </div>
+    );
+  }
+
+  if (isLayouting) {
+    return (
+      <div className="loading-container">
+        <div className="loading-spinner" />
+        <span>Computing layout...</span>
+      </div>
+    );
+  }
+
+  return (
+    <ReactFlow
+      nodes={styledNodes}
+      edges={edges}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      nodeTypes={nodeTypes}
+      fitView
+      fitViewOptions={{ padding: 0.2 }}
+      minZoom={0.1}
+      maxZoom={2}
+      proOptions={{ hideAttribution: true }}
+    >
+      <Controls />
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+    </ReactFlow>
+  );
+}
+
+export function ReferenceGraph(props: ReferenceGraphProps) {
+  return (
+    <ReactFlowProvider>
+      <ReferenceGraphInner {...props} />
+    </ReactFlowProvider>
+  );
+}

@@ -1,12 +1,13 @@
 {
-  "name": "reference-tree",
-  "displayName": "reference-tree",
-  "description": "",
-  "version": "0.0.1",
+  "name": "reference-graph",
+  "displayName": "Reference Graph",
+  "description": "Visualize recursive references as an interactive graph",
+  "version": "0.0.2",
   "engines": {
-    "vscode": "^1.108.1"
+    "vscode": "^1.80.0"
   },
   "categories": [
+    "Visualization",
     "Other"
   ],
   "activationEvents": [],
@@ -14,21 +15,51 @@
   "contributes": {
     "commands": [
       {
-        "command": "reference-tree.helloWorld",
-        "title": "Hello World"
+        "command": "referenceGraph.show",
+        "title": "Show Reference Graph",
+        "icon": "$(type-hierarchy)"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "referenceGraph.show",
+          "when": "editorTextFocus",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "referenceGraph.show",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Reference Graph",
+      "properties": {
+        "referenceGraph.maxDepth": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Maximum depth for reference traversal"
+        }
+      }
+    }
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
+    "vscode:prepublish": "npm run build",
+    "build": "npm run build:extension && npm run build:webview",
+    "build:extension": "tsc -p ./",
+    "build:webview": "cd webview-ui && npm run build",
     "watch": "tsc -watch -p ./",
-    "pretest": "npm run compile && npm run lint",
+    "pretest": "npm run build && npm run lint",
     "lint": "eslint src",
     "test": "vscode-test"
   },
   "devDependencies": {
-    "@types/vscode": "^1.108.1",
+    "@types/vscode": "^1.80.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
     "typescript-eslint": "^8.52.0",

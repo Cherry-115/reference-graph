@@ -1,0 +1,152 @@
+import * as vscode from 'vscode';
+import { GraphBuilder } from '../graph/GraphBuilder';
+import type { ExtensionMessage, WebviewMessage } from '../graph/types';
+
+export class WebviewProvider {
+    private panel: vscode.WebviewPanel | undefined;
+    private readonly extensionUri: vscode.Uri;
+    private readonly graphBuilder = new GraphBuilder();
+
+    constructor(extensionUri: vscode.Uri) {
+        this.extensionUri = extensionUri;
+    }
+
+    async showReferenceGraph(): Promise<void> {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) {
+            vscode.window.showWarningMessage('No active editor. Place cursor on a symbol first.');
+            return;
+        }
+
+        const position = editor.selection.active;
+        const uri = editor.document.uri;
+
+        if (!this.panel) {
+            this.panel = this.createPanel();
+        } else {
+            this.panel.reveal(vscode.ViewColumn.Beside);
+        }
+
+        this.postMessage({ type: 'loading', loading: true });
+
+        try {
+            const graphData = await this.graphBuilder.buildGraph(uri, position);
+
+            if (graphData.nodes.length === 0) {
+                this.postMessage({ type: 'error', message: 'No references found for this symbol.' });
+                return;
+            }
+
+            this.postMessage({ type: 'graphData', data: graphData });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to build reference graph';
+            this.postMessage({ type: 'error', message });
+        }
+    }
+
+    private createPanel(): vscode.WebviewPanel {
+        const panel = vscode.window.createWebviewPanel(
+            'referenceGraph',
+            'Reference Graph',
+            vscode.ViewColumn.Beside,
+            {
+                enableScripts: true,
+                retainContextWhenHidden: true,
+                localResourceRoots: [
+                    vscode.Uri.joinPath(this.extensionUri, 'out', 'webview-assets'),
+                ],
+            }
+        );
+
+        panel.webview.html = this.getHtmlContent(panel.webview);
+
+        panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
+            this.handleMessage(message);
+        });
+
+        panel.onDidDispose(() => {
+            this.panel = undefined;
+        });
+
+        return panel;
+    }
+
+    private handleMessage(message: WebviewMessage): void {
+        switch (message.type) {
+            case 'openFile':
+                this.openFile(message.uri, message.line, message.character);
+                break;
+            case 'ready':
+                break;
+        }
+    }
+
+    private async openFile(uriString: string, line: number, character: number): Promise<void> {
+        try {
+            const uri = vscode.Uri.parse(uriString);
+            const document = await vscode.workspace.openTextDocument(uri);
+            const editor = await vscode.window.showTextDocument(document, {
+                viewColumn: vscode.ViewColumn.One,
+                preserveFocus: false,
+            });
+
+            const position = new vscode.Position(line, character);
+            editor.selection = new vscode.Selection(position, position);
+            editor.revealRange(
+                new vscode.Range(position, position),
+                vscode.TextEditorRevealType.InCenter
+            );
+        } catch (error) {
+            vscode.window.showErrorMessage(`Failed to open file: ${uriString}`);
+        }
+    }
+
+    private postMessage(message: ExtensionMessage): void {
+        this.panel?.webview.postMessage(message);
+    }
+
+    private getHtmlContent(webview: vscode.Webview): string {
+        const scriptUri = webview.asWebviewUri(
+            vscode.Uri.joinPath(this.extensionUri, 'out', 'webview-assets', 'main.js')
+        );
+        const styleUri = webview.asWebviewUri(
+            vscode.Uri.joinPath(this.extensionUri, 'out', 'webview-assets', 'style.css')
+        );
+
+        const nonce = this.getNonce();
+
+        return `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'none';
+        img-src ${webview.cspSource} https: data:;
+        script-src 'nonce-${nonce}' 'wasm-unsafe-eval';
+        style-src ${webview.cspSource} 'unsafe-inline';
+        font-src ${webview.cspSource};
+    ">
+    <link href="${styleUri}" rel="stylesheet">
+    <title>Reference Graph</title>
+</head>
+<body>
+    <div id="root"></div>
+    <script nonce="${nonce}" src="${scriptUri}"></script>
+</body>
+</html>`;
+    }
+
+    private getNonce(): string {
+        let text = '';
+        const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        for (let i = 0; i < 32; i++) {
+            text += possible.charAt(Math.floor(Math.random() * possible.length));
+        }
+        return text;
+    }
+
+    dispose(): void {
+        this.panel?.dispose();
+    }
+}
