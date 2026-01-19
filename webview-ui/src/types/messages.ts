@@ -16,6 +16,7 @@ export interface GraphNode {
   isRoot: boolean;
   depth: number;
   highlightRange?: HighlightRange;
+  isImport: boolean;
   [key: string]: unknown;
 }
 

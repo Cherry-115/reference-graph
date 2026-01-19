@@ -5,6 +5,7 @@ import {
   Controls,
   Background,
   BackgroundVariant,
+  Panel,
   useNodesState,
   useEdgesState,
   useReactFlow,
@@ -33,11 +34,22 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const [nodes, setNodes, onNodesChange] = useNodesState<ReferenceNodeType>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
+  const [hideImports, setHideImports] = useState(false);
   const { calculateLayout } = useElkLayout();
   const { setCenter, getNode } = useReactFlow();
 
+  const filteredData = useMemo(() => {
+    if (!data || !hideImports) return data;
+    const filteredNodes = data.nodes.filter(n => !n.isImport);
+    const nodeIds = new Set(filteredNodes.map(n => n.id));
+    const filteredEdges = data.edges.filter(
+      e => nodeIds.has(e.source) && nodeIds.has(e.target)
+    );
+    return { nodes: filteredNodes, edges: filteredEdges, rootId: data.rootId };
+  }, [data, hideImports]);
+
   useEffect(() => {
-    if (!data || data.nodes.length === 0) {
+    if (!filteredData || filteredData.nodes.length === 0) {
       setNodes([]);
       setEdges([]);
       return;
@@ -49,8 +61,8 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       setIsLayouting(true);
       try {
         const { nodes: layoutedNodes, edges: layoutedEdges } = await calculateLayout(
-          data!.nodes,
-          data!.edges
+          filteredData!.nodes,
+          filteredData!.edges
         );
         if (!cancelled) {
           setNodes(layoutedNodes);
@@ -70,7 +82,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     return () => {
       cancelled = true;
     };
-  }, [data, calculateLayout, setNodes, setEdges]);
+  }, [filteredData, calculateLayout, setNodes, setEdges]);
 
   const styledNodes = useMemo(() => {
     const matchingSet = new Set(matchingNodeIds);
@@ -96,7 +108,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     }
   }, [focusedNodeId, getNode, setCenter]);
 
-  if (!data || data.nodes.length === 0) {
+  if (!filteredData || filteredData.nodes.length === 0) {
     return (
       <div className="empty-state">
         <span>No reference data</span>
@@ -129,6 +141,16 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       maxZoom={2}
       proOptions={{ hideAttribution: true }}
     >
+      <Panel position="top-left">
+        <label className="filter-checkbox">
+          <input
+            type="checkbox"
+            checked={hideImports}
+            onChange={(e) => setHideImports(e.target.checked)}
+          />
+          Hide imports (experimental)
+        </label>
+      </Panel>
       <Controls />
       <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
     </ReactFlow>

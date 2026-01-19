@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { getSymbolAtPosition } from '../symbolUtils';
 import { tryPrepareCallHierarchy, getIncomingCalls } from '../callHierarchyProvider';
 import { getCodeSnippet, getLanguageFromUri } from './CodeSnippetProvider';
@@ -6,6 +7,25 @@ import type { GraphNode, GraphEdge, GraphData, HighlightRange } from './types';
 
 const MAX_DEPTH = 3;
 const LINES_BEFORE = 3;
+
+/**
+ * Detect import statements across common languages (experimental).
+ * Not 100% language-agnostic, but covers major patterns.
+ */
+const IMPORT_PATTERNS = [
+    /^\s*import\s/,                    // JS/TS/Java: import x from 'y', import java.util.*
+    /^\s*import\s*\(/,                 // Dynamic import: import('x')
+    /^\s*from\s+\S+\s+import/,         // Python: from x import y
+    /^\s*require\s*\(/,                // CommonJS: require('x')
+    /^\s*using\s/,                     // C#: using System;
+    /^\s*#\s*include\s/,               // C/C++: #include <x>
+    /^\s*use\s/,                       // Rust/Perl: use x;
+    /^\s*@import\s/,                   // Sass/Less: @import 'x'
+];
+
+function isImportLine(lineText: string): boolean {
+    return IMPORT_PATTERNS.some(p => p.test(lineText));
+}
 
 export class GraphBuilder {
     private nodeMap = new Map<string, GraphNode>();
@@ -46,8 +66,10 @@ export class GraphBuilder {
             return nodeId;
         }
 
+        const document = await vscode.workspace.openTextDocument(item.uri);
         const codeSnippet = await getCodeSnippet(item.uri, snippetLine);
         const language = getLanguageFromUri(item.uri);
+        const lineText = document.lineAt(snippetLine).text;
 
         let highlightRange: HighlightRange | undefined;
         if (referenceRange) {
@@ -71,6 +93,7 @@ export class GraphBuilder {
             isRoot,
             depth,
             highlightRange,
+            isImport: isImportLine(lineText),
         };
 
         this.nodeMap.set(nodeId, node);
@@ -95,13 +118,6 @@ export class GraphBuilder {
         isRoot: boolean,
         referenceRange?: vscode.Range
     ): Promise<string | null> {
-        const snippetPosition = referenceRange?.start ?? position;
-        const nodeId = this.getNodeId(uri, snippetPosition);
-
-        if (this.nodeMap.has(nodeId)) {
-            return nodeId;
-        }
-
         const document = await vscode.workspace.openTextDocument(uri);
         const wordRange = document.getWordRangeAtPosition(position);
 
@@ -111,9 +127,17 @@ export class GraphBuilder {
 
         const symbolName = document.getText(wordRange);
         const symbolInfo = await getSymbolAtPosition(uri, position);
+        const canonicalPosition = symbolInfo?.symbol.selectionRange.start ?? position;
+        const snippetPosition = referenceRange?.start ?? canonicalPosition;
+        const nodeId = this.getNodeId(uri, canonicalPosition);
+
+        if (this.nodeMap.has(nodeId)) {
+            return nodeId;
+        }
         const symbolKind = symbolInfo?.symbol.kind ?? vscode.SymbolKind.Variable;
         const codeSnippet = await getCodeSnippet(uri, snippetPosition.line);
         const language = getLanguageFromUri(uri);
+        const lineText = document.lineAt(snippetPosition.line).text;
 
         let highlightRange: HighlightRange | undefined;
         if (referenceRange) {
@@ -137,6 +161,7 @@ export class GraphBuilder {
             isRoot,
             depth,
             highlightRange,
+            isImport: isImportLine(lineText),
         };
 
         this.nodeMap.set(nodeId, node);
@@ -161,6 +186,11 @@ export class GraphBuilder {
                             ref.range
                         );
 
+                        if (childId && childId !== nodeId) {
+                            this.addEdge(childId, nodeId);
+                        }
+                    } else {
+                        const childId = await this.createFileNode(ref, depth + 1);
                         if (childId && childId !== nodeId) {
                             this.addEdge(childId, nodeId);
                         }
@@ -204,6 +234,48 @@ export class GraphBuilder {
             }
         }
         return undefined;
+    }
+
+    private async createFileNode(
+        location: vscode.Location,
+        depth: number
+    ): Promise<string> {
+        const fileNodeId = `${location.uri.toString()}:0:0`;
+
+        if (this.nodeMap.has(fileNodeId)) {
+            return fileNodeId;
+        }
+
+        const document = await vscode.workspace.openTextDocument(location.uri);
+        const fileName = path.basename(location.uri.fsPath);
+        const codeSnippet = await getCodeSnippet(location.uri, location.range.start.line);
+        const language = getLanguageFromUri(location.uri);
+        const lineText = document.lineAt(location.range.start.line).text;
+
+        const snippetStartLine = Math.max(0, location.range.start.line - LINES_BEFORE);
+        const highlightRange: HighlightRange = {
+            line: location.range.start.line - snippetStartLine,
+            startChar: location.range.start.character,
+            endChar: location.range.end.character,
+        };
+
+        const node: GraphNode = {
+            id: fileNodeId,
+            symbolName: fileName,
+            symbolKind: vscode.SymbolKind.File,
+            uri: location.uri.toString(),
+            line: location.range.start.line,
+            character: location.range.start.character,
+            codeSnippet,
+            language,
+            isRoot: false,
+            depth,
+            highlightRange,
+            isImport: isImportLine(lineText),
+        };
+
+        this.nodeMap.set(fileNodeId, node);
+        return fileNodeId;
     }
 
     private getNodeId(uri: vscode.Uri, position: vscode.Position): string {

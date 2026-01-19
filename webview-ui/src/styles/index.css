@@ -282,3 +282,26 @@ html, body, #root {
   border-width: 2px;
   box-shadow: 0 0 12px rgba(209, 134, 22, 0.4);
 }
+
+.filter-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--vscode-sideBar-background, #252526);
+  border: 1px solid var(--vscode-panel-border, #3c3c3c);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #8b8b8b);
+  cursor: pointer;
+  user-select: none;
+}
+
+.filter-checkbox:hover {
+  background: var(--vscode-list-hoverBackground, #2a2d2e);
+}
+
+.filter-checkbox input[type="checkbox"] {
+  margin: 0;
+  cursor: pointer;
+}
