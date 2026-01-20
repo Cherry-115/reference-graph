@@ -4,7 +4,7 @@ import * as path from 'path';
 import { GraphBuilder } from '../graph/GraphBuilder';
 import type { GraphNode } from '../graph/types';
 
-const fixturesPath = path.join(__dirname, '..', '..', 'src', 'test', 'fixtures');
+const fixturesPath = path.join(__dirname, '..', '..', 'src', 'test', 'fixtures', 'symbol-references');
 
 interface SimplifiedNode {
     name: string;
