@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { GraphBuilder } from '../graph/GraphBuilder';
+import { registerBuiltinProviders } from '../fileReferences/providers';
 import type { ExtensionMessage, WebviewMessage } from '../graph/types';
 
 export class WebviewProvider {
@@ -9,6 +10,7 @@ export class WebviewProvider {
 
     constructor(extensionUri: vscode.Uri) {
         this.extensionUri = extensionUri;
+        registerBuiltinProviders();
     }
 
     async showReferenceGraph(): Promise<void> {
@@ -40,6 +42,36 @@ export class WebviewProvider {
             this.postMessage({ type: 'graphData', data: graphData });
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to build reference graph';
+            this.postMessage({ type: 'error', message });
+        }
+    }
+
+    async showFileReferenceGraph(uri?: vscode.Uri): Promise<void> {
+        const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
+        if (!targetUri) {
+            vscode.window.showWarningMessage('No file selected.');
+            return;
+        }
+
+        if (!this.panel) {
+            this.panel = this.createPanel();
+        } else {
+            this.panel.reveal(vscode.ViewColumn.Beside);
+        }
+
+        this.postMessage({ type: 'loading', loading: true });
+
+        try {
+            const graphData = await this.graphBuilder.buildFileReferenceGraph(targetUri);
+
+            if (graphData.nodes.length <= 1) {
+                this.postMessage({ type: 'error', message: 'No file references found.' });
+                return;
+            }
+
+            this.postMessage({ type: 'graphData', data: graphData });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to build file reference graph';
             this.postMessage({ type: 'error', message });
         }
     }

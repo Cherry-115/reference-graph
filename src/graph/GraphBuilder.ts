@@ -3,6 +3,7 @@ import * as path from 'path';
 import { getSymbolAtPosition } from '../symbolUtils';
 import { tryPrepareCallHierarchy, getIncomingCalls } from '../callHierarchyProvider';
 import { getCodeSnippet, getLanguageFromUri } from './CodeSnippetProvider';
+import { FileReferenceResolver } from '../fileReferences/FileReferenceResolver';
 import type { GraphNode, GraphEdge, GraphData, HighlightRange } from './types';
 
 const MAX_DEPTH = 3;
@@ -31,6 +32,7 @@ export class GraphBuilder {
     private nodeMap = new Map<string, GraphNode>();
     private edges: GraphEdge[] = [];
     private edgeSet = new Set<string>();
+    private fileRefResolver = new FileReferenceResolver();
 
     async buildGraph(uri: vscode.Uri, position: vscode.Position): Promise<GraphData> {
         this.nodeMap.clear();
@@ -303,5 +305,80 @@ export class GraphBuilder {
             edges: this.edges,
             rootId: rootNode?.id || '',
         };
+    }
+
+    async buildFileReferenceGraph(uri: vscode.Uri): Promise<GraphData> {
+        this.nodeMap.clear();
+        this.edges = [];
+        this.edgeSet.clear();
+
+        await this.buildFromFileReferences(uri, 0, true);
+
+        return this.createGraphData();
+    }
+
+    private async buildFromFileReferences(
+        uri: vscode.Uri,
+        depth: number,
+        isRoot: boolean,
+        referenceRange?: vscode.Range
+    ): Promise<string> {
+        const snippetLine = referenceRange?.start.line ?? 0;
+        const nodeId = isRoot
+            ? `${uri.toString()}:0:0`
+            : this.getNodeId(uri, referenceRange!.start);
+
+        if (this.nodeMap.has(nodeId)) {
+            return nodeId;
+        }
+
+        const document = await vscode.workspace.openTextDocument(uri);
+        const fileName = path.basename(uri.fsPath);
+        const codeSnippet = await getCodeSnippet(uri, snippetLine);
+        const language = getLanguageFromUri(uri);
+        const lineText = document.lineAt(snippetLine).text;
+
+        let highlightRange: HighlightRange | undefined;
+        if (referenceRange) {
+            const snippetStartLine = Math.max(0, snippetLine - LINES_BEFORE);
+            highlightRange = {
+                line: snippetLine - snippetStartLine,
+                startChar: referenceRange.start.character,
+                endChar: referenceRange.end.character,
+            };
+        }
+
+        const node: GraphNode = {
+            id: nodeId,
+            symbolName: fileName,
+            symbolKind: vscode.SymbolKind.File,
+            uri: uri.toString(),
+            line: snippetLine,
+            character: referenceRange?.start.character ?? 0,
+            codeSnippet,
+            language,
+            isRoot,
+            depth,
+            highlightRange,
+            isImport: !isRoot && isImportLine(lineText),
+        };
+
+        this.nodeMap.set(nodeId, node);
+
+        if (depth < MAX_DEPTH) {
+            const references = await this.fileRefResolver.findFileReferences(uri);
+
+            for (const ref of references) {
+                const childId = await this.buildFromFileReferences(
+                    ref.uri,
+                    depth + 1,
+                    false,
+                    ref.range
+                );
+                this.addEdge(childId, nodeId);
+            }
+        }
+
+        return nodeId;
     }
 }

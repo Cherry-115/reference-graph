@@ -18,6 +18,11 @@
         "command": "referenceGraph.show",
         "title": "Show Reference Graph",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "referenceGraph.showFileReferences",
+        "title": "Show File Reference Graph",
+        "icon": "$(references)"
       }
     ],
     "menus": {
@@ -26,12 +31,27 @@
           "command": "referenceGraph.show",
           "when": "editorTextFocus",
           "group": "navigation@1"
+        },
+        {
+          "command": "referenceGraph.showFileReferences",
+          "when": "editorTextFocus",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "referenceGraph.showFileReferences",
+          "when": "resourceScheme == file",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [
         {
           "command": "referenceGraph.show",
           "when": "editorTextFocus"
+        },
+        {
+          "command": "referenceGraph.showFileReferences"
         }
       ]
     },
