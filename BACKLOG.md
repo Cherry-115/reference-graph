@@ -2,28 +2,33 @@
 
 ## High Priority
 
-### 1. File Reference Tracing
-**Problem**: Cannot trace who imports a file itself.
+### 1. Expandable Deep Nodes
+**Problem**: Nodes beyond depth 3 are not loaded. No way to explore deeper references.
 
-**Example**:
-```vue
-<!-- MyComponent.vue -->
-<script>
-export default { ... }  // cursor here → should find all importers
-</script>
-```
+**Expected behavior**:
+- Initial load shows up to 3 layers (correct)
+- Nodes at max depth show "expand" UI (button, icon, or similar)
+- Clicking expand loads 3 more layers from that node
+- Repeat as needed for arbitrary depth exploration
 
-**Fix**:
-- Detect cursor on `export default` or similar file-level export
-- Find file's main export symbol
-- Trace references to that symbol as starting point
+---
+
+## Medium Priority
+
+### 2. File Include/Exclude Filters
+**Problem**: Large graphs become hard to navigate.
+
+**Solution**: Add filter UI in webview:
+- `Files to include` - glob pattern (e.g., `src/**/*.ts`)
+- `Files to exclude` - glob pattern (e.g., `**/node_modules/**`)
+- Only show nodes matching include AND not matching exclude
 
 ---
 
 ## Low Priority
 
-### 2. Dynamic maxDepth Configuration
+### 3. Dynamic maxDepth Configuration
 Config exists in package.json but `GraphBuilder.ts` uses hardcoded `MAX_DEPTH = 3`.
 
-### 3. Refresh Command
+### 4. Refresh Command
 Add `referenceGraph.refresh` to re-run graph on current position.
