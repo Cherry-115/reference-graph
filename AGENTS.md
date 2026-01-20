@@ -20,6 +20,7 @@ Debug: Press F5 in VS Code to launch Extension Development Host.
 |------|-------------|---------------|
 | Extension | `src/extension.ts` | Command registration, activation |
 | Graph logic | `src/graph/GraphBuilder.ts` | Reference traversal, node/edge building |
+| File refs | `src/fileReferences/` | File reference provider architecture |
 | Webview host | `src/webview/WebviewProvider.ts` | Panel creation, message handling |
 | React app | `webview-ui/src/App.tsx` | UI state, message reception |
 | Graph UI | `webview-ui/src/components/ReferenceGraph.tsx` | React Flow setup |
@@ -30,9 +31,27 @@ Debug: Press F5 in VS Code to launch Extension Development Host.
 
 - **Two runtimes**: Extension (Node.js) and Webview (Chromium) communicate via `postMessage`
 - **Dual traversal strategy**: Call Hierarchy API for functions, References API for other symbols
+- **File reference providers**: Language-agnostic architecture with priority-based selection (see below)
 - **Build outputs**: `out/extension.js` (extension) + `out/webview-assets/` (webview bundle)
 
 For details, read the source files directly. Types and data flow are self-documenting.
+
+### File Reference Provider Architecture
+
+The file reference feature uses a provider pattern for language-specific optimizations:
+
+| Component | Path | Purpose |
+|-----------|------|---------|
+| Interface | `src/fileReferences/types.ts` | `FileReferenceProvider` contract |
+| Registry | `src/fileReferences/FileReferenceRegistry.ts` | Singleton, priority-based selection |
+| Resolver | `src/fileReferences/FileReferenceResolver.ts` | Entry point for lookups |
+| Generic | `src/fileReferences/providers/GenericFileReferenceProvider.ts` | Fallback (priority: -10) |
+| TypeScript | `src/fileReferences/providers/TypeScriptFileReferenceProvider.ts` | TS/JS optimized (priority: 10) |
+
+**Adding a new provider:**
+1. Implement `FileReferenceProvider` interface
+2. Register in `src/fileReferences/providers/index.ts`
+3. Higher priority wins when multiple providers match
 
 ## Documentation Rules (CRITICAL)
 
