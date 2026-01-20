@@ -5,6 +5,7 @@ Visualize code references as an interactive graph.
 ## Features
 
 - **Interactive Graph View**: See all references to a symbol displayed as a connected graph using React Flow
+- **File Reference Graph**: Visualize which files import a specific file (right-click in Explorer or use Command Palette)
 - **Code Preview**: Each node shows a syntax-highlighted code snippet (±3 lines) around the reference
 - **Symbol Highlighting**: The referenced symbol is highlighted within each code snippet
 - **Smart Layout**: Automatic graph layout using ELKjs that considers node sizes
@@ -13,9 +14,15 @@ Visualize code references as an interactive graph.
 
 ## Usage
 
+### Symbol References
 1. Place your cursor on a function, variable, or other symbol
 2. Right-click and select "Show Reference Graph" or use the Command Palette
 3. The graph will appear in a side panel showing all references
+
+### File References
+1. Right-click on a file in the Explorer sidebar
+2. Select "Show File Reference Graph"
+3. The graph shows all files that import the selected file
 
 ## Keyboard Shortcuts
 
