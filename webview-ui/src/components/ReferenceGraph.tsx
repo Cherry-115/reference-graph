@@ -146,11 +146,16 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   }, [focusedNodeId, getNode, setCenter]);
 
    const handleExport = async () => {
-     if (!filteredData || isExporting) {return;}
+      if (!filteredData || isExporting) {return;}
+      
+      flushSync(() => setIsExporting(true));
+      
+      // Yield to browser paint (double RAF ensures paint completes)
+      await new Promise(resolve => 
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
      
-     flushSync(() => setIsExporting(true));
-    
-    try {
+     try {
       const nodesList = getNodes();
       const nodesBounds = getNodesBounds(nodesList);
       const padding = 100;
