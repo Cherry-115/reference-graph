@@ -3,6 +3,11 @@
   "displayName": "Reference Graph",
   "description": "Visualize recursive references as an interactive graph",
   "version": "0.0.2",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yuichkun/reference-graph"
+  },
   "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.80.0"
