@@ -11,6 +11,7 @@ Visualize code references as an interactive graph.
 - **Smart Layout**: Automatic graph layout using ELKjs that considers node sizes
 - **Search**: Press `Cmd/Ctrl+F` to search nodes by symbol name or file path
 - **File Filtering**: Filter nodes by file path using glob patterns (e.g., `src/**/*.ts`, `**/test/**`)
+- **Export PNG**: Save the current graph view as a PNG image
 - **Click to Navigate**: Click any node to jump to that location in your editor
 
 ## Usage
@@ -32,6 +33,9 @@ Use the filter panel (top-left) to focus on specific files:
 - **Hide filtered nodes**: Toggle to completely remove non-matching nodes (instead of dimming them)
 
 Patterns use glob syntax — `**` matches any directory depth, `*` matches any filename.
+
+### Exporting as PNG
+Click the **Export PNG** button (top-right) to save the current graph view as an image. A save dialog will open to choose the destination.
 
 ## Keyboard Shortcuts
 
