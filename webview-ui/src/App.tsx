@@ -48,7 +48,7 @@ export default function App() {
       }
       case 'expandedNodes': {
         setGraphData(prev => {
-          if (!prev) return prev;
+          if (!prev) {return prev;}
           const allNodes = [...prev.nodes, ...message.data.nodes];
           const allEdges = [...prev.edges, ...message.data.edges];
           const expandedNodeId = message.data.edges[0]?.target;

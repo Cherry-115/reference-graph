@@ -40,7 +40,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const prevRootIdRef = useRef<string | null>(null);
 
   const filteredData = useMemo(() => {
-    if (!data || !hideImports) return data;
+    if (!data || !hideImports) {return data;}
     const filteredNodes = data.nodes.filter(n => !n.isImport);
     const nodeIds = new Set(filteredNodes.map(n => n.id));
     const filteredEdges = data.edges.filter(

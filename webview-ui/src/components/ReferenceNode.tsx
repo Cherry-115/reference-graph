@@ -68,7 +68,7 @@ export const ReferenceNode = memo(function ReferenceNode({
   const handleExpand = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (isExpanding) return;
+      if (isExpanding) {return;}
       setIsExpanding(true);
       postMessage({
         type: 'expandNode',
