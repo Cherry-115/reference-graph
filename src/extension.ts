@@ -6,7 +6,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     const showGraphCmd = vscode.commands.registerCommand(
         'referenceGraph.show',
-        (uri?: vscode.Uri) => webviewProvider.showReferenceGraph(uri)
+        (uri?: vscode.Uri) => webviewProvider.showReferenceGraph()
     );
 
     context.subscriptions.push(showGraphCmd);
