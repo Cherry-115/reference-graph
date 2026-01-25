@@ -51,7 +51,7 @@ export function FileFilterPanel({
           checked={filterMode === 'hide'}
           onChange={(e) => onFilterModeChange(e.target.checked ? 'hide' : 'dim')}
         />
-        Complete filter
+        Hide filtered nodes
       </label>
 
       <div className="filter-count">
