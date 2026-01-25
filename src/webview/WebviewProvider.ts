@@ -14,11 +14,7 @@ export class WebviewProvider {
         registerBuiltinProviders();
     }
 
-    async showReferenceGraph(explorerUri?: vscode.Uri): Promise<void> {
-        if (explorerUri) {
-            return this.showFileReferenceGraph(explorerUri);
-        }
-
+    async showReferenceGraph(): Promise<void> {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             vscode.window.showWarningMessage('No active editor. Place cursor on a symbol first.');
