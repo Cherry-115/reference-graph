@@ -117,6 +117,9 @@ export class WebviewProvider {
             case 'expandNode':
                 this.handleExpandNode(message.nodeId, message.uri, message.line, message.character);
                 break;
+            case 'saveImage':
+                this.handleSaveImage(message.imageData, message.filename);
+                break;
             case 'ready':
                 break;
         }
@@ -136,6 +139,34 @@ export class WebviewProvider {
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to expand node';
             this.postMessage({ type: 'error', message });
+        }
+    }
+
+    private async handleSaveImage(imageData: string, filename: string): Promise<void> {
+        try {
+            const uri = await vscode.window.showSaveDialog({
+                defaultUri: vscode.Uri.file(filename),
+                filters: {
+                    'PNG Images': ['png']
+                }
+            });
+
+            if (!uri) {
+                // User cancelled - silent return
+                return;
+            }
+
+            // Convert base64 to buffer
+            const base64Data = imageData.replace(/^data:image\/png;base64,/, '');
+            const buffer = Buffer.from(base64Data, 'base64');
+
+            // Write file
+            await vscode.workspace.fs.writeFile(uri, buffer);
+
+            vscode.window.showInformationMessage(`Graph exported to ${uri.fsPath}`);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to save image';
+            vscode.window.showErrorMessage(`Export failed: ${message}`);
         }
     }
 
