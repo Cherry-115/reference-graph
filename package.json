@@ -3,6 +3,7 @@
   "displayName": "Reference Graph",
   "description": "Visualize recursive references as an interactive graph",
   "version": "0.0.2",
+  "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -37,8 +38,7 @@
       ],
        "commandPalette": [
         {
-          "command": "referenceGraph.show",
-          "when": "editorTextFocus"
+          "command": "referenceGraph.show"
         }
       ]
     },
