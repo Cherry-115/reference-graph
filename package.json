@@ -3,7 +3,7 @@
   "publisher": "yuichkun",
   "displayName": "Reference Graph",
   "description": "Visualize recursive references as an interactive graph",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -42,7 +42,7 @@
           "group": "navigation@1"
         }
       ],
-       "commandPalette": [
+      "commandPalette": [
         {
           "command": "referenceGraph.show"
         }
