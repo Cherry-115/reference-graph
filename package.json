@@ -1,5 +1,6 @@
 {
   "name": "reference-graph",
+  "publisher": "yuichkun",
   "displayName": "Reference Graph",
   "description": "Visualize recursive references as an interactive graph",
   "version": "0.0.2",

@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -9,14 +10,18 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
+  getNodesBounds,
+  getViewportForBounds,
   type Node,
   type Edge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { toPng } from 'html-to-image';
 
 import { ReferenceNode } from './ReferenceNode';
 import { useElkLayout } from '../hooks/useElkLayout';
 import { useFileFilter } from '../hooks/useFileFilter';
+import { useVSCodeAPI } from '../hooks/useVSCodeAPI';
 import { FileFilterPanel } from './FileFilterPanel';
 import type { GraphData, GraphNode } from '../types/messages';
 
@@ -37,9 +42,12 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
   const [hideImports, setHideImports] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const fileFilter = useFileFilter(data?.nodes || []);
   const { calculateLayout } = useElkLayout();
   const { setCenter, getNode, fitView } = useReactFlow();
+  const { postMessage } = useVSCodeAPI();
+  const { getNodes } = useReactFlow();
   const prevRootIdRef = useRef<string | null>(null);
 
   const filteredData = useMemo(() => {
@@ -137,6 +145,61 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     }
   }, [focusedNodeId, getNode, setCenter]);
 
+   const handleExport = async () => {
+      if (!filteredData || isExporting) {return;}
+      
+      flushSync(() => setIsExporting(true));
+      
+      // Yield to browser paint (double RAF ensures paint completes)
+      await new Promise(resolve => 
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
+     
+     try {
+      const nodesList = getNodes();
+      const nodesBounds = getNodesBounds(nodesList);
+      const padding = 100;
+      // Use exact node bounds + padding (no minimum constraints)
+      const imageWidth = nodesBounds.width + padding * 2;
+      const imageHeight = nodesBounds.height + padding * 2;
+      
+      const viewport = getViewportForBounds(nodesBounds, imageWidth, imageHeight, 0.5, 2, 0);
+      
+      const controls = document.querySelector('.react-flow__controls') as HTMLElement;
+      const background = document.querySelector('.react-flow__background') as HTMLElement;
+      
+      if (controls) {controls.style.display = 'none';}
+      if (background) {background.style.display = 'none';}
+      
+      const dataUrl = await toPng(
+        document.querySelector('.react-flow__viewport') as HTMLElement,
+        {
+          backgroundColor: 'transparent',
+          width: imageWidth,
+          height: imageHeight,
+          style: {
+            width: `${imageWidth}px`,
+            height: `${imageHeight}px`,
+            transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
+          },
+        }
+      );
+      
+      if (controls) {controls.style.display = '';}
+      if (background) {background.style.display = '';}
+      
+      postMessage({
+        type: 'saveImage',
+        imageData: dataUrl,
+        filename: `reference-graph-${Date.now()}.png`,
+      });
+    } catch (error) {
+      console.error('Export failed:', error);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (!filteredData || filteredData.nodes.length === 0) {
     return (
       <div className="empty-state">
@@ -188,10 +251,22 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
           />
           Hide imports (experimental)
         </label>
-      </Panel>
-      <Controls />
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-    </ReactFlow>
+       </Panel>
+       <Panel position="top-right">
+         <button
+           onClick={handleExport}
+           disabled={!filteredData || filteredData.nodes.length === 0 || isLayouting || isExporting}
+           style={{
+             padding: '8px 12px',
+             cursor: isExporting ? 'wait' : 'pointer',
+           }}
+         >
+           {isExporting ? 'Exporting...' : 'Export PNG'}
+         </button>
+       </Panel>
+       <Controls />
+       <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+     </ReactFlow>
   );
 }
 
