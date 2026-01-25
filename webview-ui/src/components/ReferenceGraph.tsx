@@ -148,14 +148,19 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     if (!filteredData || isExporting) {return;}
     
     setIsExporting(true);
+    
+    // Allow browser to repaint (show "Exporting...") before heavy operation
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    
     try {
       const nodesList = getNodes();
       const nodesBounds = getNodesBounds(nodesList);
       const padding = 50;
-      const width = Math.max(1024, nodesBounds.width + padding * 2);
-      const height = Math.max(768, nodesBounds.height + padding * 2);
+      // Use exact node bounds + padding (no minimum constraints)
+      const imageWidth = nodesBounds.width + padding * 2;
+      const imageHeight = nodesBounds.height + padding * 2;
       
-      const viewport = getViewportForBounds(nodesBounds, width, height, 0.5, 2, padding);
+      const viewport = getViewportForBounds(nodesBounds, imageWidth, imageHeight, 0.5, 2, padding);
       
       const controls = document.querySelector('.react-flow__controls') as HTMLElement;
       const background = document.querySelector('.react-flow__background') as HTMLElement;
@@ -167,11 +172,11 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
         document.querySelector('.react-flow__viewport') as HTMLElement,
         {
           backgroundColor: 'transparent',
-          width,
-          height,
+          width: imageWidth,
+          height: imageHeight,
           style: {
-            width: `${width}px`,
-            height: `${height}px`,
+            width: `${imageWidth}px`,
+            height: `${imageHeight}px`,
             transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
           },
         }
