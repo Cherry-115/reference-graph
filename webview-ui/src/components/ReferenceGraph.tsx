@@ -16,6 +16,8 @@ import '@xyflow/react/dist/style.css';
 
 import { ReferenceNode } from './ReferenceNode';
 import { useElkLayout } from '../hooks/useElkLayout';
+import { useFileFilter } from '../hooks/useFileFilter';
+import { FileFilterPanel } from './FileFilterPanel';
 import type { GraphData, GraphNode } from '../types/messages';
 
 type ReferenceNodeType = Node<GraphNode, 'reference'>;
@@ -35,19 +37,35 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
   const [hideImports, setHideImports] = useState(false);
+  const fileFilter = useFileFilter(data?.nodes || []);
   const { calculateLayout } = useElkLayout();
   const { setCenter, getNode, fitView } = useReactFlow();
   const prevRootIdRef = useRef<string | null>(null);
 
   const filteredData = useMemo(() => {
-    if (!data || !hideImports) {return data;}
-    const filteredNodes = data.nodes.filter(n => !n.isImport);
-    const nodeIds = new Set(filteredNodes.map(n => n.id));
+    if (!data) {
+      return data;
+    }
+    
+    let filtered = data.nodes;
+    
+    // Apply hideImports filter
+    if (hideImports) {
+      filtered = filtered.filter(n => !n.isImport);
+    }
+    
+    // Apply file filter (hide mode only)
+    if (fileFilter.filterMode === 'hide') {
+      filtered = filtered.filter(n => fileFilter.matchingIds.has(n.id));
+    }
+    
+    const nodeIds = new Set(filtered.map(n => n.id));
     const filteredEdges = data.edges.filter(
       e => nodeIds.has(e.source) && nodeIds.has(e.target)
     );
-    return { nodes: filteredNodes, edges: filteredEdges, rootId: data.rootId };
-  }, [data, hideImports]);
+    
+    return { nodes: filtered, edges: filteredEdges, rootId: data.rootId };
+  }, [data, hideImports, fileFilter.filterMode, fileFilter.matchingIds]);
 
   useEffect(() => {
     if (!filteredData || filteredData.nodes.length === 0) {
@@ -101,8 +119,12 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       ]
         .filter(Boolean)
         .join(' ') || undefined,
+      style: {
+        ...node.style,
+        opacity: fileFilter.filterMode === 'dim' && !fileFilter.matchingIds.has(node.id) ? 0.2 : 1,
+      },
     }));
-  }, [nodes, matchingNodeIds, focusedNodeId]);
+  }, [nodes, matchingNodeIds, focusedNodeId, fileFilter.filterMode, fileFilter.matchingIds]);
 
   useEffect(() => {
     if (focusedNodeId) {
@@ -147,6 +169,17 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       proOptions={{ hideAttribution: true }}
     >
       <Panel position="top-left">
+        <FileFilterPanel
+          includePattern={fileFilter.includePattern}
+          excludePattern={fileFilter.excludePattern}
+          filterMode={fileFilter.filterMode}
+          matchCount={fileFilter.matchingIds.size}
+          totalCount={data?.nodes.length || 0}
+          hasError={fileFilter.hasError}
+          onIncludeChange={fileFilter.setIncludePattern}
+          onExcludeChange={fileFilter.setExcludePattern}
+          onFilterModeChange={fileFilter.setFilterMode}
+        />
         <label className="filter-checkbox">
           <input
             type="checkbox"
