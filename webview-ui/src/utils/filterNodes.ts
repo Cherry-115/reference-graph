@@ -85,10 +85,10 @@ export function filterNodes(
         continue;
       }
 
-      // Extract pathname from file:// URI
+      // Extract and decode pathname from file:// URI (URIs are %-encoded, patterns are not)
       let pathname: string;
       try {
-        pathname = new URL(node.uri).pathname;
+        pathname = decodeURIComponent(new URL(node.uri).pathname);
       } catch {
         // If URI parsing fails, skip this node
         continue;
