@@ -14,7 +14,11 @@ export class WebviewProvider {
         registerBuiltinProviders();
     }
 
-    async showReferenceGraph(): Promise<void> {
+    async showReferenceGraph(explorerUri?: vscode.Uri): Promise<void> {
+        if (explorerUri) {
+            return this.showFileReferenceGraph(explorerUri);
+        }
+
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             vscode.window.showWarningMessage('No active editor. Place cursor on a symbol first.');
@@ -36,8 +40,7 @@ export class WebviewProvider {
             const graphData = await this.graphBuilder.buildGraph(uri, position);
 
             if (graphData.nodes.length === 0) {
-                this.postMessage({ type: 'error', message: 'No references found for this symbol.' });
-                return;
+                return this.showFileReferenceGraph(uri);
             }
 
             this.currentNodeIds = new Set(graphData.nodes.map(n => n.id));
