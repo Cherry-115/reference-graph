@@ -47,4 +47,5 @@ export type ExtensionMessage =
 export type WebviewMessage =
   | { type: 'openFile'; uri: string; line: number; character: number }
   | { type: 'ready' }
-  | { type: 'expandNode'; nodeId: string; uri: string; line: number; character: number };
+  | { type: 'expandNode'; nodeId: string; uri: string; line: number; character: number }
+  | { type: 'saveImage'; imageData: string; filename: string };
