@@ -17,6 +17,12 @@ export default defineConfig({
     cssCodeSplit: false,
   },
   define: {
-    'process.env.NODE_ENV': JSON.stringify('production'),
+    'process.env.NODE_ENV': JSON.stringify(process.env.VITEST ? 'development' : 'production'),
   },
-});
+  test: {
+    globals: true,
+    environment: 'happy-dom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+  },
+} as any);
