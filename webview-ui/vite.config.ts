@@ -17,7 +17,7 @@ export default defineConfig({
     cssCodeSplit: false,
   },
   define: {
-    'process.env.NODE_ENV': JSON.stringify('production'),
+    'process.env.NODE_ENV': JSON.stringify(process.env.VITEST ? 'development' : 'production'),
   },
   test: {
     globals: true,
