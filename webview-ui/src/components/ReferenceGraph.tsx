@@ -145,7 +145,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   }, [focusedNodeId, getNode, setCenter]);
 
   const handleExport = async () => {
-    if (!filteredData || isExporting) return;
+    if (!filteredData || isExporting) {return;}
     
     setIsExporting(true);
     try {
@@ -160,8 +160,8 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       const controls = document.querySelector('.react-flow__controls') as HTMLElement;
       const background = document.querySelector('.react-flow__background') as HTMLElement;
       
-      if (controls) controls.style.display = 'none';
-      if (background) background.style.display = 'none';
+      if (controls) {controls.style.display = 'none';}
+      if (background) {background.style.display = 'none';}
       
       const dataUrl = await toPng(
         document.querySelector('.react-flow__viewport') as HTMLElement,
@@ -177,8 +177,8 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
         }
       );
       
-      if (controls) controls.style.display = '';
-      if (background) background.style.display = '';
+      if (controls) {controls.style.display = '';}
+      if (background) {background.style.display = '';}
       
       postMessage({
         type: 'saveImage',
