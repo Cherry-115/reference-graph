@@ -1,4 +1,4 @@
-import { isMatch } from 'micromatch';
+import * as picomatch from 'picomatch';
 import { GraphNode } from '../types/messages';
 
 export interface FilterResult {
@@ -94,25 +94,25 @@ export function filterNodes(
         continue;
       }
 
-      // Check include pattern (if provided, node must match)
-      if (includePattern) {
-        const includeMatch =
-          isMatch(pathname, includePattern, micromatchOptions) ||
-          isMatch(pathname, `**/${includePattern}`, micromatchOptions);
-        if (!includeMatch) {
-          continue;
-        }
-      }
+       // Check include pattern (if provided, node must match)
+       if (includePattern) {
+         const includeMatch =
+           picomatch.isMatch(pathname, includePattern, micromatchOptions) ||
+           picomatch.isMatch(pathname, `**/${includePattern}`, micromatchOptions);
+         if (!includeMatch) {
+           continue;
+         }
+       }
 
-      // Check exclude pattern (if provided, node must not match)
-      if (excludePattern) {
-        const excludeMatch =
-          isMatch(pathname, excludePattern, micromatchOptions) ||
-          isMatch(pathname, `**/${excludePattern}`, micromatchOptions);
-        if (excludeMatch) {
-          continue;
-        }
-      }
+       // Check exclude pattern (if provided, node must not match)
+       if (excludePattern) {
+         const excludeMatch =
+           picomatch.isMatch(pathname, excludePattern, micromatchOptions) ||
+           picomatch.isMatch(pathname, `**/${excludePattern}`, micromatchOptions);
+         if (excludeMatch) {
+           continue;
+         }
+       }
 
       // Node passed all filters
       matchingIds.add(node.id);
