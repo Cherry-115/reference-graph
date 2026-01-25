@@ -182,19 +182,22 @@ html, body, #root {
 
 .expand-handle-wrapper .react-flow__handle {
   position: relative;
+  cursor: pointer;
 }
 
 .expand-label {
   position: absolute;
-  top: -18px;
-  font-size: 10px;
+  top: -30px;
+  font-size: 20px;
   color: var(--vscode-descriptionForeground, #8b8b8b);
   white-space: nowrap;
-  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 4px;
 }
 
 .expand-handle-wrapper:hover .expand-label {
   color: var(--vscode-charts-blue, #3794ff);
+  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.1));
 }
 
 .react-flow__edge-path {

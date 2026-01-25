@@ -95,11 +95,11 @@ export const ReferenceNode = memo(function ReferenceNode({
       {showTopHandle ? (
         data.isExpandable && !data.hasIncoming ? (
           <div className="expand-handle-wrapper nodrag" onClick={handleExpand}>
-            <Handle type="target" position={Position.Top} />
+            <Handle type="target" position={Position.Top} isConnectable={false} />
             <span className="expand-label">{isExpanding ? '...' : 'expand'}</span>
           </div>
         ) : (
-          <Handle type="target" position={Position.Top} />
+          <Handle type="target" position={Position.Top} isConnectable={false} />
         )
       ) : null}
 
@@ -120,7 +120,7 @@ export const ReferenceNode = memo(function ReferenceNode({
         highlightRange={data.highlightRange}
       />
 
-      {showBottomHandle ? <Handle type="source" position={Position.Bottom} /> : null}
+      {showBottomHandle ? <Handle type="source" position={Position.Bottom} isConnectable={false} /> : null}
     </div>
   );
 });
