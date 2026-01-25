@@ -7,6 +7,7 @@ export class WebviewProvider {
     private panel: vscode.WebviewPanel | undefined;
     private readonly extensionUri: vscode.Uri;
     private readonly graphBuilder = new GraphBuilder();
+    private currentNodeIds = new Set<string>();
 
     constructor(extensionUri: vscode.Uri) {
         this.extensionUri = extensionUri;
@@ -39,6 +40,7 @@ export class WebviewProvider {
                 return;
             }
 
+            this.currentNodeIds = new Set(graphData.nodes.map(n => n.id));
             this.postMessage({ type: 'graphData', data: graphData });
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to build reference graph';
@@ -69,6 +71,7 @@ export class WebviewProvider {
                 return;
             }
 
+            this.currentNodeIds = new Set(graphData.nodes.map(n => n.id));
             this.postMessage({ type: 'graphData', data: graphData });
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to build file reference graph';
@@ -108,8 +111,28 @@ export class WebviewProvider {
             case 'openFile':
                 this.openFile(message.uri, message.line, message.character);
                 break;
+            case 'expandNode':
+                this.handleExpandNode(message.nodeId, message.uri, message.line, message.character);
+                break;
             case 'ready':
                 break;
+        }
+    }
+
+    private async handleExpandNode(nodeId: string, uriString: string, line: number, character: number): Promise<void> {
+        try {
+            const uri = vscode.Uri.parse(uriString);
+            const position = new vscode.Position(line, character);
+            const result = await this.graphBuilder.expandFromNode(nodeId, uri, position, this.currentNodeIds);
+
+            for (const node of result.nodes) {
+                this.currentNodeIds.add(node.id);
+            }
+
+            this.postMessage({ type: 'expandedNodes', data: result });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to expand node';
+            this.postMessage({ type: 'error', message });
         }
     }
 

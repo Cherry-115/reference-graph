@@ -96,18 +96,20 @@ export class GraphBuilder {
             depth,
             highlightRange,
             isImport: isImportLine(lineText),
+            isExpandable: false,
         };
 
         this.nodeMap.set(nodeId, node);
 
+        const incomingCalls = await getIncomingCalls(item);
         if (depth < MAX_DEPTH) {
-            const incomingCalls = await getIncomingCalls(item);
-
             for (const call of incomingCalls) {
                 const callSiteRange = call.fromRanges[0];
                 const childId = await this.buildFromCallHierarchy(call.from, depth + 1, false, callSiteRange);
                 this.addEdge(childId, nodeId);
             }
+        } else {
+            node.isExpandable = incomingCalls.length > 0;
         }
 
         return nodeId;
@@ -164,17 +166,18 @@ export class GraphBuilder {
             depth,
             highlightRange,
             isImport: isImportLine(lineText),
+            isExpandable: false,
         };
 
         this.nodeMap.set(nodeId, node);
 
-        if (depth < MAX_DEPTH) {
-            const references = await vscode.commands.executeCommand<vscode.Location[]>(
-                'vscode.executeReferenceProvider',
-                uri,
-                position
-            );
+        const references = await vscode.commands.executeCommand<vscode.Location[]>(
+            'vscode.executeReferenceProvider',
+            uri,
+            position
+        );
 
+        if (depth < MAX_DEPTH) {
             if (references) {
                 for (const ref of references) {
                     const containingSymbol = await this.getContainingSymbol(ref);
@@ -199,6 +202,8 @@ export class GraphBuilder {
                     }
                 }
             }
+        } else {
+            node.isExpandable = (references?.length ?? 0) > 0;
         }
 
         return nodeId;
@@ -274,6 +279,7 @@ export class GraphBuilder {
             depth,
             highlightRange,
             isImport: isImportLine(lineText),
+            isExpandable: false,
         };
 
         this.nodeMap.set(fileNodeId, node);
@@ -361,13 +367,13 @@ export class GraphBuilder {
             depth,
             highlightRange,
             isImport: !isRoot && isImportLine(lineText),
+            isExpandable: false,
         };
 
         this.nodeMap.set(nodeId, node);
 
+        const references = await this.fileRefResolver.findFileReferences(uri);
         if (depth < MAX_DEPTH) {
-            const references = await this.fileRefResolver.findFileReferences(uri);
-
             for (const ref of references) {
                 const childId = await this.buildFromFileReferences(
                     ref.uri,
@@ -377,8 +383,69 @@ export class GraphBuilder {
                 );
                 this.addEdge(childId, nodeId);
             }
+        } else {
+            node.isExpandable = references.length > 0;
         }
 
         return nodeId;
+    }
+
+    async expandFromNode(
+        expandedNodeId: string,
+        uri: vscode.Uri,
+        position: vscode.Position,
+        existingNodeIds: Set<string>
+    ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+        this.nodeMap.clear();
+        this.edges = [];
+        this.edgeSet.clear();
+
+        const symbolInfo = await getSymbolAtPosition(uri, position);
+
+        if (symbolInfo?.isFunctionLike) {
+            const callHierarchyResult = await tryPrepareCallHierarchy(uri, position);
+            if (callHierarchyResult.available && callHierarchyResult.items.length > 0) {
+                const item = callHierarchyResult.items[0];
+                const incomingCalls = await getIncomingCalls(item);
+
+                for (const call of incomingCalls) {
+                    const callSiteRange = call.fromRanges[0];
+                    const childId = await this.buildFromCallHierarchy(call.from, 0, false, callSiteRange);
+                    if (!existingNodeIds.has(childId)) {
+                        this.addEdge(childId, expandedNodeId);
+                    }
+                }
+            }
+        } else {
+            const references = await vscode.commands.executeCommand<vscode.Location[]>(
+                'vscode.executeReferenceProvider',
+                uri,
+                position
+            );
+
+            if (references) {
+                for (const ref of references) {
+                    const containingSymbol = await this.getContainingSymbol(ref);
+                    if (containingSymbol) {
+                        const childId = await this.buildFromReferences(
+                            ref.uri,
+                            containingSymbol.selectionRange.start,
+                            0,
+                            false,
+                            ref.range
+                        );
+                        if (childId && !existingNodeIds.has(childId)) {
+                            this.addEdge(childId, expandedNodeId);
+                        }
+                    }
+                }
+            }
+        }
+
+        const newNodes = Array.from(this.nodeMap.values()).filter(n => !existingNodeIds.has(n.id));
+        const newNodeIds = new Set(newNodes.map(n => n.id));
+        const newEdges = this.edges.filter(e => newNodeIds.has(e.source) || e.target === expandedNodeId);
+
+        return { nodes: newNodes, edges: newEdges };
     }
 }

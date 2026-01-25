@@ -168,6 +168,35 @@ html, body, #root {
   border: none;
 }
 
+.expand-handle-wrapper {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  z-index: 10;
+}
+
+.expand-handle-wrapper .react-flow__handle {
+  position: relative;
+}
+
+.expand-label {
+  position: absolute;
+  top: -18px;
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground, #8b8b8b);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.expand-handle-wrapper:hover .expand-label {
+  color: var(--vscode-charts-blue, #3794ff);
+}
+
 .react-flow__edge-path {
   stroke: var(--vscode-charts-lines, #8b8b8b);
   stroke-width: 2;

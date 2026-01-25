@@ -12,6 +12,7 @@ interface SimplifiedNode {
     isRoot: boolean;
     depth: number;
     isImport: boolean;
+    isExpandable: boolean;
 }
 
 function simplifyNode(node: GraphNode): SimplifiedNode {
@@ -21,6 +22,7 @@ function simplifyNode(node: GraphNode): SimplifiedNode {
         isRoot: node.isRoot,
         depth: node.depth,
         isImport: node.isImport,
+        isExpandable: node.isExpandable,
     };
 }
 
@@ -106,15 +108,15 @@ suite('GraphBuilder Test Suite', function () {
         const actual = sortNodes(graphData.nodes.map(simplifyNode));
 
         const expected: SimplifiedNode[] = sortNodes([
-            { name: 'API_BASE_URL', kind: vscode.SymbolKind.Variable, isRoot: true, depth: 0, isImport: false },
-            { name: 'utils.ts', kind: vscode.SymbolKind.File, isRoot: false, depth: 1, isImport: true },
-            { name: 'fullUrl', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 1, isImport: false },
-            { name: 'getApiUrl', kind: vscode.SymbolKind.Function, isRoot: false, depth: 1, isImport: false },
-            { name: 'service.ts', kind: vscode.SymbolKind.File, isRoot: false, depth: 2, isImport: true },
-            { name: 'baseUrl', kind: vscode.SymbolKind.Property, isRoot: false, depth: 2, isImport: false },
-            { name: 'url', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 2, isImport: false },
-            { name: 'get', kind: vscode.SymbolKind.Method, isRoot: false, depth: 3, isImport: false },
-            { name: 'fetchUsers', kind: vscode.SymbolKind.Function, isRoot: false, depth: 3, isImport: false },
+            { name: 'API_BASE_URL', kind: vscode.SymbolKind.Variable, isRoot: true, depth: 0, isImport: false, isExpandable: false },
+            { name: 'utils.ts', kind: vscode.SymbolKind.File, isRoot: false, depth: 1, isImport: true, isExpandable: false },
+            { name: 'fullUrl', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 1, isImport: false, isExpandable: false },
+            { name: 'getApiUrl', kind: vscode.SymbolKind.Function, isRoot: false, depth: 1, isImport: false, isExpandable: false },
+            { name: 'service.ts', kind: vscode.SymbolKind.File, isRoot: false, depth: 2, isImport: true, isExpandable: false },
+            { name: 'baseUrl', kind: vscode.SymbolKind.Property, isRoot: false, depth: 2, isImport: false, isExpandable: false },
+            { name: 'url', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 2, isImport: false, isExpandable: false },
+            { name: 'get', kind: vscode.SymbolKind.Method, isRoot: false, depth: 3, isImport: false, isExpandable: true },
+            { name: 'fetchUsers', kind: vscode.SymbolKind.Function, isRoot: false, depth: 3, isImport: false, isExpandable: true },
         ]);
 
         assert.deepStrictEqual(actual, expected);
@@ -130,15 +132,44 @@ suite('GraphBuilder Test Suite', function () {
         const actual = sortNodes(filteredNodes.map(simplifyNode));
 
         const expected: SimplifiedNode[] = sortNodes([
-            { name: 'API_BASE_URL', kind: vscode.SymbolKind.Variable, isRoot: true, depth: 0, isImport: false },
-            { name: 'fullUrl', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 1, isImport: false },
-            { name: 'getApiUrl', kind: vscode.SymbolKind.Function, isRoot: false, depth: 1, isImport: false },
-            { name: 'baseUrl', kind: vscode.SymbolKind.Property, isRoot: false, depth: 2, isImport: false },
-            { name: 'url', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 2, isImport: false },
-            { name: 'get', kind: vscode.SymbolKind.Method, isRoot: false, depth: 3, isImport: false },
-            { name: 'fetchUsers', kind: vscode.SymbolKind.Function, isRoot: false, depth: 3, isImport: false },
+            { name: 'API_BASE_URL', kind: vscode.SymbolKind.Variable, isRoot: true, depth: 0, isImport: false, isExpandable: false },
+            { name: 'fullUrl', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 1, isImport: false, isExpandable: false },
+            { name: 'getApiUrl', kind: vscode.SymbolKind.Function, isRoot: false, depth: 1, isImport: false, isExpandable: false },
+            { name: 'baseUrl', kind: vscode.SymbolKind.Property, isRoot: false, depth: 2, isImport: false, isExpandable: false },
+            { name: 'url', kind: vscode.SymbolKind.Variable, isRoot: false, depth: 2, isImport: false, isExpandable: false },
+            { name: 'get', kind: vscode.SymbolKind.Method, isRoot: false, depth: 3, isImport: false, isExpandable: true },
+            { name: 'fetchUsers', kind: vscode.SymbolKind.Function, isRoot: false, depth: 3, isImport: false, isExpandable: true },
         ]);
 
         assert.deepStrictEqual(actual, expected);
+    });
+
+    test('expandFromNode returns only new nodes', async () => {
+        const configUri = vscode.Uri.file(path.join(fixturesPath, 'config.ts'));
+        const position = await findSymbolPosition(configUri, 'API_BASE_URL', 5);
+        assert.ok(position, 'API_BASE_URL symbol not found');
+
+        const graphData = await graphBuilder.buildGraph(configUri, position);
+        const existingNodeIds = new Set(graphData.nodes.map(n => n.id));
+
+        const expandableNode = graphData.nodes.find(n => n.isExpandable);
+        if (!expandableNode) {
+            return;
+        }
+
+        const expandedUri = vscode.Uri.parse(expandableNode.uri);
+        const expandedPosition = new vscode.Position(expandableNode.line, expandableNode.character);
+
+        const newGraphBuilder = new GraphBuilder();
+        const result = await newGraphBuilder.expandFromNode(
+            expandableNode.id,
+            expandedUri,
+            expandedPosition,
+            existingNodeIds
+        );
+
+        for (const node of result.nodes) {
+            assert.ok(!existingNodeIds.has(node.id), `Node ${node.symbolName} should not already exist`);
+        }
     });
 });

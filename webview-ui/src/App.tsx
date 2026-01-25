@@ -2,10 +2,20 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { ReferenceGraph } from './components/ReferenceGraph';
 import { SearchBar } from './components/SearchBar';
 import { useVSCodeAPI, useVSCodeMessage } from './hooks/useVSCodeAPI';
-import type { GraphData, ExtensionMessage } from './types/messages';
+import type { GraphNode, GraphEdge, EnhancedGraphNode, ExtensionMessage } from './types/messages';
+
+function computeHandleFlags(nodes: GraphNode[], edges: GraphEdge[]): EnhancedGraphNode[] {
+  const incomingSet = new Set(edges.map(e => e.target));
+  const outgoingSet = new Set(edges.map(e => e.source));
+  return nodes.map(n => ({
+    ...n,
+    hasIncoming: incomingSet.has(n.id),
+    hasOutgoing: outgoingSet.has(n.id),
+  }));
+}
 
 export default function App() {
-  const [graphData, setGraphData] = useState<GraphData | null>(null);
+  const [graphData, setGraphData] = useState<{ nodes: EnhancedGraphNode[]; edges: GraphEdge[]; rootId: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -29,11 +39,30 @@ export default function App() {
 
   const handleMessage = useCallback((message: ExtensionMessage) => {
     switch (message.type) {
-      case 'graphData':
-        setGraphData(message.data);
+      case 'graphData': {
+        const enhancedNodes = computeHandleFlags(message.data.nodes, message.data.edges);
+        setGraphData({ ...message.data, nodes: enhancedNodes });
         setError(null);
         setIsLoading(false);
         break;
+      }
+      case 'expandedNodes': {
+        setGraphData(prev => {
+          if (!prev) return prev;
+          const allNodes = [...prev.nodes, ...message.data.nodes];
+          const allEdges = [...prev.edges, ...message.data.edges];
+          const expandedNodeId = message.data.edges[0]?.target;
+          const updatedNodes = allNodes.map(n =>
+            n.id === expandedNodeId ? { ...n, isExpandable: false } : n
+          );
+          return {
+            ...prev,
+            nodes: computeHandleFlags(updatedNodes, allEdges),
+            edges: allEdges,
+          };
+        });
+        break;
+      }
       case 'loading':
         setIsLoading(message.loading);
         if (message.loading) {

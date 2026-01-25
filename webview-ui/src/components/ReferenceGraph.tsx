@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -36,7 +36,8 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const [isLayouting, setIsLayouting] = useState(false);
   const [hideImports, setHideImports] = useState(false);
   const { calculateLayout } = useElkLayout();
-  const { setCenter, getNode } = useReactFlow();
+  const { setCenter, getNode, fitView } = useReactFlow();
+  const prevRootIdRef = useRef<string | null>(null);
 
   const filteredData = useMemo(() => {
     if (!data || !hideImports) return data;
@@ -55,6 +56,9 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       return;
     }
 
+    const isNewGraph = prevRootIdRef.current !== filteredData.rootId;
+    prevRootIdRef.current = filteredData.rootId;
+
     let cancelled = false;
 
     async function layout() {
@@ -67,6 +71,9 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
         if (!cancelled) {
           setNodes(layoutedNodes);
           setEdges(layoutedEdges);
+          if (isNewGraph) {
+            requestAnimationFrame(() => fitView({ padding: 0.2 }));
+          }
         }
       } catch (err) {
         console.error('Layout failed:', err);
@@ -82,7 +89,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     return () => {
       cancelled = true;
     };
-  }, [filteredData, calculateLayout, setNodes, setEdges]);
+  }, [filteredData, calculateLayout, setNodes, setEdges, fitView]);
 
   const styledNodes = useMemo(() => {
     const matchingSet = new Set(matchingNodeIds);
@@ -119,7 +126,7 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
     );
   }
 
-  if (isLayouting) {
+  if (isLayouting && nodes.length === 0) {
     return (
       <div className="loading-container">
         <div className="loading-spinner" />
@@ -135,8 +142,6 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       nodeTypes={nodeTypes}
-      fitView
-      fitViewOptions={{ padding: 0.2 }}
       minZoom={0.1}
       maxZoom={2}
       proOptions={{ hideAttribution: true }}

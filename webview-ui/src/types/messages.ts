@@ -17,7 +17,13 @@ export interface GraphNode {
   depth: number;
   highlightRange?: HighlightRange;
   isImport: boolean;
+  isExpandable: boolean;
   [key: string]: unknown;
+}
+
+export interface EnhancedGraphNode extends GraphNode {
+  hasIncoming: boolean;
+  hasOutgoing: boolean;
 }
 
 export interface GraphEdge {
@@ -35,8 +41,10 @@ export interface GraphData {
 export type ExtensionMessage =
   | { type: 'graphData'; data: GraphData }
   | { type: 'loading'; loading: boolean }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'expandedNodes'; data: { nodes: GraphNode[]; edges: GraphEdge[] } };
 
 export type WebviewMessage =
   | { type: 'openFile'; uri: string; line: number; character: number }
-  | { type: 'ready' };
+  | { type: 'ready' }
+  | { type: 'expandNode'; nodeId: string; uri: string; line: number; character: number };

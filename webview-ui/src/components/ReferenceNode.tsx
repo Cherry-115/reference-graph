@@ -1,10 +1,10 @@
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import { CodePreview } from './CodePreview';
 import { useVSCodeAPI } from '../hooks/useVSCodeAPI';
-import type { GraphNode } from '../types/messages';
+import type { EnhancedGraphNode } from '../types/messages';
 
-type ReferenceNodeType = Node<GraphNode, 'reference'>;
+type ReferenceNodeType = Node<EnhancedGraphNode, 'reference'>;
 
 const SYMBOL_ICONS: Record<number, string> = {
   0: '\u{1F4C1}',
@@ -54,6 +54,7 @@ export const ReferenceNode = memo(function ReferenceNode({
   data,
 }: NodeProps<ReferenceNodeType>) {
   const { postMessage } = useVSCodeAPI();
+  const [isExpanding, setIsExpanding] = useState(false);
 
   const handleClick = useCallback(() => {
     postMessage({
@@ -64,15 +65,43 @@ export const ReferenceNode = memo(function ReferenceNode({
     });
   }, [data.uri, data.line, data.character, postMessage]);
 
+  const handleExpand = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (isExpanding) return;
+      setIsExpanding(true);
+      postMessage({
+        type: 'expandNode',
+        nodeId: data.id,
+        uri: data.uri,
+        line: data.line,
+        character: data.character,
+      });
+    },
+    [data.id, data.uri, data.line, data.character, postMessage, isExpanding]
+  );
+
   const startLine = Math.max(1, data.line - 2);
   const highlightLineIndex = Math.min(3, data.line);
+
+  const showTopHandle = data.hasIncoming || data.isExpandable;
+  const showBottomHandle = data.hasOutgoing && !data.isRoot;
 
   return (
     <div
       className={`reference-node ${data.isRoot ? 'root' : ''}`}
       onClick={handleClick}
     >
-      <Handle type="target" position={Position.Top} />
+      {showTopHandle ? (
+        data.isExpandable && !data.hasIncoming ? (
+          <div className="expand-handle-wrapper nodrag" onClick={handleExpand}>
+            <Handle type="target" position={Position.Top} />
+            <span className="expand-label">{isExpanding ? '...' : 'expand'}</span>
+          </div>
+        ) : (
+          <Handle type="target" position={Position.Top} />
+        )
+      ) : null}
 
       <div className="node-header">
         <span className="icon">{getSymbolIcon(data.symbolKind)}</span>
@@ -91,7 +120,7 @@ export const ReferenceNode = memo(function ReferenceNode({
         highlightRange={data.highlightRange}
       />
 
-      <Handle type="source" position={Position.Bottom} />
+      {showBottomHandle ? <Handle type="source" position={Position.Bottom} /> : null}
     </div>
   );
 });
