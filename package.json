@@ -68,6 +68,7 @@
     "watch": "tsc -watch -p ./",
     "pretest": "npm run build && npm run lint",
     "lint": "eslint src",
+    "lint:all": "npm run lint && cd webview-ui && npm run lint",
     "test": "vscode-test"
   },
   "devDependencies": {
