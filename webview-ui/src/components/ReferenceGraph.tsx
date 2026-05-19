@@ -19,16 +19,17 @@ import '@xyflow/react/dist/style.css';
 import { toPng } from 'html-to-image';
 
 import { ReferenceNode } from './ReferenceNode';
+import { FileGroupNode } from './FileGroupNode';
 import { useElkLayout } from '../hooks/useElkLayout';
 import { useFileFilter } from '../hooks/useFileFilter';
-import { useVSCodeAPI } from '../hooks/useVSCodeAPI';
 import { FileFilterPanel } from './FileFilterPanel';
 import type { GraphData, GraphNode } from '../types/messages';
 
-type ReferenceNodeType = Node<GraphNode, 'reference'>;
+type GraphFlowNode = Node<GraphNode, 'reference' | 'group'>;
 
 const nodeTypes = {
   reference: ReferenceNode,
+  group: FileGroupNode,
 };
 
 interface ReferenceGraphProps {
@@ -38,7 +39,7 @@ interface ReferenceGraphProps {
 }
 
 function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: ReferenceGraphProps) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<ReferenceNodeType>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<GraphFlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
   const [hideImports, setHideImports] = useState(false);
@@ -46,33 +47,50 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
   const fileFilter = useFileFilter(data?.nodes || []);
   const { calculateLayout } = useElkLayout();
   const { setCenter, getNode, fitView } = useReactFlow();
-  const { postMessage } = useVSCodeAPI();
   const { getNodes } = useReactFlow();
   const prevRootIdRef = useRef<string | null>(null);
+
+  const matchingCount = useMemo(() => {
+    if (!data) {
+      return 0;
+    }
+    return data.nodes.filter(n => !n.isGroupNode && fileFilter.matchingIds.has(n.id)).length;
+  }, [data, fileFilter.matchingIds]);
 
   const filteredData = useMemo(() => {
     if (!data) {
       return data;
     }
     
-    let filtered = data.nodes;
-    
-    // Apply hideImports filter
+    const groupNodes = data.nodes.filter(n => n.isGroupNode);
+    let filteredNodes = data.nodes.filter(n => !n.isGroupNode);
+
     if (hideImports) {
-      filtered = filtered.filter(n => !n.isImport);
+      filteredNodes = filteredNodes.filter(n => !n.isImport);
     }
-    
-    // Apply file filter (hide mode only)
+
     if (fileFilter.filterMode === 'hide') {
-      filtered = filtered.filter(n => fileFilter.matchingIds.has(n.id));
+      filteredNodes = filteredNodes.filter(n => fileFilter.matchingIds.has(n.id));
     }
-    
-    const nodeIds = new Set(filtered.map(n => n.id));
+
+    const parentIds = new Set<string>();
+    for (const node of filteredNodes) {
+      if (node.parentId) {
+        parentIds.add(node.parentId);
+      }
+    }
+
+    const filteredGroups = fileFilter.filterMode === 'hide'
+      ? groupNodes.filter(n => n.isRoot || parentIds.has(n.id) || fileFilter.matchingIds.has(n.id))
+      : groupNodes;
+
+    const mergedNodes = [...filteredGroups, ...filteredNodes];
+    const nodeIds = new Set(mergedNodes.map(n => n.id));
     const filteredEdges = data.edges.filter(
       e => nodeIds.has(e.source) && nodeIds.has(e.target)
     );
-    
-    return { nodes: filtered, edges: filteredEdges, rootId: data.rootId };
+
+    return { nodes: mergedNodes, edges: filteredEdges, rootId: data.rootId };
   }, [data, hideImports, fileFilter.filterMode, fileFilter.matchingIds]);
 
   useEffect(() => {
@@ -119,19 +137,34 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
 
   const styledNodes = useMemo(() => {
     const matchingSet = new Set(matchingNodeIds);
-    return nodes.map((node) => ({
-      ...node,
-      className: [
-        matchingSet.has(node.id) ? 'search-match' : '',
-        focusedNodeId === node.id ? 'search-focused' : '',
-      ]
-        .filter(Boolean)
-        .join(' ') || undefined,
-      style: {
-        ...node.style,
-        opacity: fileFilter.filterMode === 'dim' && !fileFilter.matchingIds.has(node.id) ? 0.2 : 1,
-      },
-    }));
+    const parentMatchIds = new Set<string>();
+
+    for (const node of nodes) {
+      if (fileFilter.matchingIds.has(node.id) && node.data.parentId) {
+        parentMatchIds.add(node.data.parentId);
+      }
+    }
+
+    return nodes.map((node) => {
+      const shouldDim =
+        fileFilter.filterMode === 'dim' &&
+        !fileFilter.matchingIds.has(node.id) &&
+        !(node.data.isGroupNode && parentMatchIds.has(node.id));
+
+      return {
+        ...node,
+        className: [
+          matchingSet.has(node.id) ? 'search-match' : '',
+          focusedNodeId === node.id ? 'search-focused' : '',
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
+        style: {
+          ...node.style,
+          opacity: shouldDim ? 0.2 : 1,
+        },
+      };
+    });
   }, [nodes, matchingNodeIds, focusedNodeId, fileFilter.filterMode, fileFilter.matchingIds]);
 
   useEffect(() => {
@@ -236,8 +269,8 @@ function ReferenceGraphInner({ data, matchingNodeIds = [], focusedNodeId }: Refe
           includePattern={fileFilter.includePattern}
           excludePattern={fileFilter.excludePattern}
           filterMode={fileFilter.filterMode}
-          matchCount={fileFilter.matchingIds.size}
-          totalCount={data?.nodes.length || 0}
+          matchCount={matchingCount}
+          totalCount={data?.nodes.filter(n => !n.isGroupNode).length || 0}
           hasError={fileFilter.hasError}
           onIncludeChange={fileFilter.setIncludePattern}
           onExcludeChange={fileFilter.setExcludePattern}

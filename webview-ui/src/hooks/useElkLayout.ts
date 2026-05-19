@@ -24,8 +24,13 @@ const NODE_MAX_WIDTH = 500;
 const NODE_HEIGHT = 180;
 const CHAR_WIDTH = 7.5;
 const NODE_PADDING = 40;
+const GROUP_MIN_WIDTH = 320;
+const GROUP_MIN_HEIGHT = 200;
+const GROUP_PADDING = 24;
+const GROUP_HEADER_HEIGHT = 28;
 
 type ReferenceNode = Node<GraphNode, 'reference'>;
+type GroupNode = Node<GraphNode, 'group'>;
 
 function estimateNodeWidth(codeSnippet: string): number {
   const lines = codeSnippet.split('\n');
@@ -39,16 +44,46 @@ export function useElkLayout() {
     async (
       graphNodes: GraphNode[],
       graphEdges: GraphEdge[]
-    ): Promise<{ nodes: ReferenceNode[]; edges: Edge[] }> => {
+    ): Promise<{ nodes: Array<ReferenceNode | GroupNode>; edges: Edge[] }> => {
       if (graphNodes.length === 0) {
         return { nodes: [], edges: [] };
       }
 
-      const elkNodes: ElkNode[] = graphNodes.map((node) => ({
-        id: node.id,
-        width: estimateNodeWidth(node.codeSnippet),
-        height: NODE_HEIGHT,
-      }));
+      const nodeMap = new Map(graphNodes.map((n) => [n.id, n]));
+      const childMap = new Map<string, GraphNode[]>();
+
+      for (const node of graphNodes) {
+        if (node.parentId) {
+          const list = childMap.get(node.parentId) || [];
+          list.push(node);
+          childMap.set(node.parentId, list);
+        }
+      }
+
+      const buildElkNode = (node: GraphNode): ElkNode => {
+        if (node.isGroupNode) {
+          const children = (childMap.get(node.id) || []).map(buildElkNode);
+          return {
+            id: node.id,
+            width: GROUP_MIN_WIDTH,
+            height: GROUP_MIN_HEIGHT,
+            children,
+            layoutOptions: {
+              'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+              'elk.padding': `[top=${GROUP_HEADER_HEIGHT + GROUP_PADDING},left=${GROUP_PADDING},bottom=${GROUP_PADDING},right=${GROUP_PADDING}]`,
+            },
+          };
+        }
+
+        return {
+          id: node.id,
+          width: estimateNodeWidth(node.codeSnippet),
+          height: NODE_HEIGHT,
+        };
+      };
+
+      const topLevelNodes = graphNodes.filter((node) => !node.parentId);
+      const elkNodes: ElkNode[] = topLevelNodes.map(buildElkNode);
 
       const elkEdges: ElkExtendedEdge[] = graphEdges.map((edge) => ({
         id: edge.id,
@@ -65,22 +100,55 @@ export function useElkLayout() {
 
       const layoutedGraph = await elk.layout(graph);
 
-      const nodeMap = new Map(graphNodes.map((n) => [n.id, n]));
+      const layoutedNodes: Array<ReferenceNode | GroupNode> = [];
 
-      const layoutedNodes: ReferenceNode[] = (layoutedGraph.children || []).map(
-        (elkNode) => {
-          const originalNode = nodeMap.get(elkNode.id)!;
-          return {
+      const addLayoutedNodes = (elkNode: ElkNode, parentId?: string) => {
+        if (elkNode.id === 'root') {
+          return;
+        }
+
+        const originalNode = nodeMap.get(elkNode.id);
+        if (!originalNode) {
+          return;
+        }
+
+        if (originalNode.isGroupNode) {
+          layoutedNodes.push({
             id: elkNode.id,
-            type: 'reference' as const,
+            type: 'group' as const,
             position: {
               x: elkNode.x || 0,
               y: elkNode.y || 0,
             },
             data: originalNode,
-          };
+            style: {
+              width: elkNode.width || GROUP_MIN_WIDTH,
+              height: elkNode.height || GROUP_MIN_HEIGHT,
+            },
+          });
+
+          for (const child of elkNode.children || []) {
+            addLayoutedNodes(child, elkNode.id);
+          }
+          return;
         }
-      );
+
+        layoutedNodes.push({
+          id: elkNode.id,
+          type: 'reference' as const,
+          position: {
+            x: elkNode.x || 0,
+            y: elkNode.y || 0,
+          },
+          data: originalNode,
+          parentNode: parentId,
+          extent: parentId ? 'parent' : undefined,
+        });
+      };
+
+      for (const child of layoutedGraph.children || []) {
+        addLayoutedNodes(child);
+      }
 
       const layoutedEdges: Edge[] = graphEdges.map((edge) => ({
         id: edge.id,

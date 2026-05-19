@@ -47,6 +47,67 @@ export class WebviewProvider {
         }
     }
 
+    async showFileFunctionsGraph(uri?: vscode.Uri): Promise<void> {
+        const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
+        if (!targetUri) {
+            vscode.window.showWarningMessage('No file selected.');
+            return;
+        }
+
+        if (!this.panel) {
+            this.panel = this.createPanel();
+        } else {
+            this.panel.reveal(vscode.ViewColumn.Beside);
+        }
+
+        this.currentNodeIds = new Set();
+        this.postMessage({ type: 'loading', loading: true });
+
+        try {
+            await this.graphBuilder.buildAllFunctionsGraph(targetUri, (update) => {
+                for (const node of update.nodes) {
+                    this.currentNodeIds.add(node.id);
+                }
+                this.postMessage({ type: 'graphUpdate', data: update });
+            });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to build file functions graph';
+            this.postMessage({ type: 'error', message });
+        } finally {
+            this.postMessage({ type: 'loading', loading: false });
+        }
+    }
+
+    async showWorkspaceGraph(): Promise<void> {
+        if (!vscode.workspace.workspaceFolders || vscode.workspace.workspaceFolders.length === 0) {
+            vscode.window.showWarningMessage('No workspace folder found.');
+            return;
+        }
+
+        if (!this.panel) {
+            this.panel = this.createPanel();
+        } else {
+            this.panel.reveal(vscode.ViewColumn.Beside);
+        }
+
+        this.currentNodeIds = new Set();
+        this.postMessage({ type: 'loading', loading: true });
+
+        try {
+            await this.graphBuilder.buildWorkspaceGraph((update) => {
+                for (const node of update.nodes) {
+                    this.currentNodeIds.add(node.id);
+                }
+                this.postMessage({ type: 'graphUpdate', data: update });
+            });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to build workspace graph';
+            this.postMessage({ type: 'error', message });
+        } finally {
+            this.postMessage({ type: 'loading', loading: false });
+        }
+    }
+
     async showFileReferenceGraph(uri?: vscode.Uri): Promise<void> {
         const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
         if (!targetUri) {

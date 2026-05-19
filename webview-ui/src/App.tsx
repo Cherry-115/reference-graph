@@ -14,6 +14,39 @@ function computeHandleFlags(nodes: GraphNode[], edges: GraphEdge[]): EnhancedGra
   }));
 }
 
+function mergeGraphUpdates(
+  prev: { nodes: EnhancedGraphNode[]; edges: GraphEdge[]; rootId: string } | null,
+  update: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string }
+) {
+  if (!prev) {
+    const rootId = update.rootId || update.nodes.find(n => n.isRoot)?.id || '';
+    return {
+      nodes: computeHandleFlags(update.nodes, update.edges),
+      edges: update.edges,
+      rootId,
+    };
+  }
+
+  const nodeMap = new Map(prev.nodes.map(node => [node.id, node]));
+  for (const node of update.nodes) {
+    nodeMap.set(node.id, { ...nodeMap.get(node.id), ...node });
+  }
+
+  const edgeMap = new Map(prev.edges.map(edge => [edge.id, edge]));
+  for (const edge of update.edges) {
+    edgeMap.set(edge.id, edge);
+  }
+
+  const nodes = Array.from(nodeMap.values());
+  const edges = Array.from(edgeMap.values());
+
+  return {
+    nodes: computeHandleFlags(nodes, edges),
+    edges,
+    rootId: update.rootId || prev.rootId,
+  };
+}
+
 export default function App() {
   const [graphData, setGraphData] = useState<{ nodes: EnhancedGraphNode[]; edges: GraphEdge[]; rootId: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -46,6 +79,12 @@ export default function App() {
         setIsLoading(false);
         break;
       }
+      case 'graphUpdate': {
+        setGraphData(prev => mergeGraphUpdates(prev, message.data));
+        setError(null);
+        setIsLoading(false);
+        break;
+      }
       case 'expandedNodes': {
         setGraphData(prev => {
           if (!prev) {return prev;}
@@ -67,6 +106,7 @@ export default function App() {
         setIsLoading(message.loading);
         if (message.loading) {
           setError(null);
+          setGraphData(null);
         }
         break;
       case 'error':

@@ -28,6 +28,14 @@ html, body, #root {
   cursor: pointer;
 }
 
+.react-flow__node-group {
+  z-index: 0;
+}
+
+.react-flow__node-reference {
+  z-index: 1;
+}
+
 .reference-node {
   background: var(--vscode-editor-background, #1e1e1e);
   border: 1px solid var(--vscode-panel-border, #3c3c3c);
@@ -45,6 +53,28 @@ html, body, #root {
 .reference-node.root {
   border-color: var(--vscode-charts-blue, #3794ff);
   border-width: 2px;
+}
+
+.file-group-node {
+  background: var(--vscode-sideBar-background, #252526);
+  border: 1px dashed var(--vscode-panel-border, #3c3c3c);
+  border-radius: 6px;
+  min-width: 320px;
+  min-height: 160px;
+  padding: 8px 12px;
+  color: var(--vscode-foreground, #cccccc);
+}
+
+.file-group-header {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vscode-foreground, #cccccc);
+}
+
+.file-group-path {
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground, #8b8b8b);
+  margin-top: 2px;
 }
 
 .node-header {

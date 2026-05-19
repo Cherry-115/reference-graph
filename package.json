@@ -25,6 +25,16 @@
         "command": "referenceGraph.show",
         "title": "Show Reference Graph",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "referenceGraph.showFileFunctions",
+        "title": "Show File Functions Graph",
+        "icon": "$(symbol-method)"
+      },
+      {
+        "command": "referenceGraph.showWorkspaceGraph",
+        "title": "Show Workspace Graph",
+        "icon": "$(symbol-folder)"
       }
     ],
     "menus": {
@@ -33,6 +43,16 @@
           "command": "referenceGraph.show",
           "when": "editorTextFocus",
           "group": "navigation@1"
+        },
+        {
+          "command": "referenceGraph.showFileFunctions",
+          "when": "editorTextFocus",
+          "group": "navigation@2"
+        },
+        {
+          "command": "referenceGraph.showWorkspaceGraph",
+          "when": "editorTextFocus",
+          "group": "navigation@3"
         }
       ],
       "explorer/context": [
@@ -40,11 +60,22 @@
           "command": "referenceGraph.show",
           "when": "resourceScheme == file",
           "group": "navigation@1"
+        },
+        {
+          "command": "referenceGraph.showFileFunctions",
+          "when": "resourceScheme == file",
+          "group": "navigation@2"
         }
       ],
       "commandPalette": [
         {
           "command": "referenceGraph.show"
+        },
+        {
+          "command": "referenceGraph.showFileFunctions"
+        },
+        {
+          "command": "referenceGraph.showWorkspaceGraph"
         }
       ]
     },

@@ -17,9 +17,11 @@ export interface GraphNode {
     language: string;
     isRoot: boolean;
     depth: number;
+    parentId?: string;
     highlightRange?: HighlightRange;
     isImport: boolean;
     isExpandable: boolean;
+    isGroupNode?: boolean;
 }
 
 export interface GraphEdge {
@@ -36,6 +38,7 @@ export interface GraphData {
 
 export type ExtensionMessage =
     | { type: 'graphData'; data: GraphData }
+    | { type: 'graphUpdate'; data: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string } }
     | { type: 'loading'; loading: boolean }
     | { type: 'error'; message: string }
     | { type: 'expandedNodes'; data: { nodes: GraphNode[]; edges: GraphEdge[] } };

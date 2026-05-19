@@ -8,6 +8,11 @@ import type { GraphNode, GraphEdge, GraphData, HighlightRange } from './types';
 
 const MAX_DEPTH = 3;
 const LINES_BEFORE = 3;
+const FUNCTION_LIKE_KINDS = new Set([
+    vscode.SymbolKind.Function,
+    vscode.SymbolKind.Method,
+    vscode.SymbolKind.Constructor,
+]);
 
 /**
  * Detect import statements across common languages (experimental).
@@ -33,11 +38,11 @@ export class GraphBuilder {
     private edges: GraphEdge[] = [];
     private edgeSet = new Set<string>();
     private fileRefResolver = new FileReferenceResolver();
+    private groupByFile = false;
+    private fileGroupNodes = new Map<string, string>();
 
     async buildGraph(uri: vscode.Uri, position: vscode.Position): Promise<GraphData> {
-        this.nodeMap.clear();
-        this.edges = [];
-        this.edgeSet.clear();
+        this.resetGraphState(false);
 
         const symbolInfo = await getSymbolAtPosition(uri, position);
 
@@ -94,6 +99,7 @@ export class GraphBuilder {
             language,
             isRoot,
             depth,
+            parentId: this.groupByFile ? this.getOrCreateFileGroupNode(item.uri) : undefined,
             highlightRange,
             isImport: isImportLine(lineText),
             isExpandable: false,
@@ -164,6 +170,7 @@ export class GraphBuilder {
             language,
             isRoot,
             depth,
+            parentId: this.groupByFile ? this.getOrCreateFileGroupNode(uri) : undefined,
             highlightRange,
             isImport: isImportLine(lineText),
             isExpandable: false,
@@ -277,6 +284,7 @@ export class GraphBuilder {
             language,
             isRoot: false,
             depth,
+            parentId: this.groupByFile ? this.getOrCreateFileGroupNode(location.uri) : undefined,
             highlightRange,
             isImport: isImportLine(lineText),
             isExpandable: false,
@@ -314,9 +322,7 @@ export class GraphBuilder {
     }
 
     async buildFileReferenceGraph(uri: vscode.Uri): Promise<GraphData> {
-        this.nodeMap.clear();
-        this.edges = [];
-        this.edgeSet.clear();
+        this.resetGraphState(false);
 
         await this.buildFromFileReferences(uri, 0, true);
 
@@ -365,6 +371,7 @@ export class GraphBuilder {
             language,
             isRoot,
             depth,
+            parentId: this.groupByFile ? this.getOrCreateFileGroupNode(uri) : undefined,
             highlightRange,
             isImport: !isRoot && isImportLine(lineText),
             isExpandable: false,
@@ -396,9 +403,7 @@ export class GraphBuilder {
         position: vscode.Position,
         existingNodeIds: Set<string>
     ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
-        this.nodeMap.clear();
-        this.edges = [];
-        this.edgeSet.clear();
+        this.resetGraphState(false);
 
         const symbolInfo = await getSymbolAtPosition(uri, position);
 
@@ -447,5 +452,175 @@ export class GraphBuilder {
         const newEdges = this.edges.filter(e => newNodeIds.has(e.source) || e.target === expandedNodeId);
 
         return { nodes: newNodes, edges: newEdges };
+    }
+
+    async buildAllFunctionsGraph(
+        uri: vscode.Uri,
+        onProgress?: (update: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string }) => void
+    ): Promise<GraphData> {
+        this.resetGraphState(true);
+
+        const rootGroupId = this.getOrCreateFileGroupNode(uri, true);
+        const progressState = this.createProgressState(onProgress, rootGroupId);
+
+        const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+            'vscode.executeDocumentSymbolProvider',
+            uri
+        );
+
+        const functionSymbols = this.collectFunctionSymbols(symbols || []);
+
+        for (const symbol of functionSymbols) {
+            await this.buildFromReferences(uri, symbol.selectionRange.start, 0, false);
+            progressState.emit();
+        }
+
+        progressState.emit();
+        return this.createGraphData();
+    }
+
+    async buildWorkspaceGraph(
+        onProgress?: (update: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string }) => void
+    ): Promise<GraphData> {
+        this.resetGraphState(true);
+
+        const uris = await this.findWorkspaceFiles();
+        let rootGroupId: string | undefined;
+        const progressState = this.createProgressState(onProgress);
+
+        for (const uri of uris) {
+            const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+                'vscode.executeDocumentSymbolProvider',
+                uri
+            );
+
+            const functionSymbols = this.collectFunctionSymbols(symbols || []);
+            if (functionSymbols.length === 0) {
+                continue;
+            }
+
+            if (!rootGroupId) {
+                rootGroupId = this.getOrCreateFileGroupNode(uri, true);
+                progressState.setRootId(rootGroupId);
+            }
+
+            for (const symbol of functionSymbols) {
+                await this.buildFromReferences(uri, symbol.selectionRange.start, 0, false);
+            }
+
+            progressState.emit();
+        }
+
+        progressState.emit();
+        return this.createGraphData();
+    }
+
+    private resetGraphState(groupByFile: boolean): void {
+        this.nodeMap.clear();
+        this.edges = [];
+        this.edgeSet.clear();
+        this.fileGroupNodes.clear();
+        this.groupByFile = groupByFile;
+    }
+
+    private getOrCreateFileGroupNode(uri: vscode.Uri, isRoot = false): string {
+        const key = uri.toString();
+        const existingId = this.fileGroupNodes.get(key);
+        if (existingId) {
+            if (isRoot) {
+                const node = this.nodeMap.get(existingId);
+                if (node) {
+                    node.isRoot = true;
+                }
+            }
+            return existingId;
+        }
+
+        const groupId = `file-group:${key}`;
+        const node: GraphNode = {
+            id: groupId,
+            symbolName: path.basename(uri.fsPath),
+            symbolKind: vscode.SymbolKind.File,
+            uri: key,
+            line: 0,
+            character: 0,
+            codeSnippet: '',
+            language: getLanguageFromUri(uri),
+            isRoot,
+            depth: 0,
+            isImport: false,
+            isExpandable: false,
+            isGroupNode: true,
+        };
+
+        this.nodeMap.set(groupId, node);
+        this.fileGroupNodes.set(key, groupId);
+        return groupId;
+    }
+
+    private collectFunctionSymbols(symbols: vscode.DocumentSymbol[]): vscode.DocumentSymbol[] {
+        const results: vscode.DocumentSymbol[] = [];
+        for (const symbol of symbols) {
+            if (FUNCTION_LIKE_KINDS.has(symbol.kind)) {
+                results.push(symbol);
+            }
+            if (symbol.children.length > 0) {
+                results.push(...this.collectFunctionSymbols(symbol.children));
+            }
+        }
+        return results;
+    }
+
+    private async findWorkspaceFiles(): Promise<vscode.Uri[]> {
+        const excludePattern = '{**/node_modules/**,**/.git/**,**/dist/**,**/out/**,**/build/**}';
+        return vscode.workspace.findFiles('**/*', excludePattern);
+    }
+
+    private createProgressState(
+        onProgress?: (update: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string }) => void,
+        initialRootId?: string
+    ) {
+        const emittedNodeIds = new Set<string>();
+        const emittedEdgeIds = new Set<string>();
+        let rootId = initialRootId;
+
+        const emit = () => {
+            if (!onProgress) {
+                return;
+            }
+
+            const newNodes = Array.from(this.nodeMap.values()).filter((node) => {
+                if (emittedNodeIds.has(node.id)) {
+                    return false;
+                }
+                emittedNodeIds.add(node.id);
+                return true;
+            });
+
+            const newEdges = this.edges.filter((edge) => {
+                if (emittedEdgeIds.has(edge.id)) {
+                    return false;
+                }
+                emittedEdgeIds.add(edge.id);
+                return true;
+            });
+
+            if (newNodes.length === 0 && newEdges.length === 0) {
+                return;
+            }
+
+            onProgress({
+                nodes: newNodes,
+                edges: newEdges,
+                rootId,
+            });
+        };
+
+        return {
+            emit,
+            setRootId: (nextRootId: string) => {
+                rootId = nextRootId;
+            },
+        };
     }
 }
